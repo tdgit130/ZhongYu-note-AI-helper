@@ -35,6 +35,8 @@ python -B test_watch_guard.py
 python -B test_codex_watch.py
 python -B test_control_commands.py
 python -B test_subject_context.py
+python -B test_archive.py
+python -B test_listener_reload.py
 python -B test_network_resilience.py
 python -B test_note_pages.py
 python -B test_note_upload.py
@@ -64,7 +66,7 @@ python -B scripts/install_autostart.py --status
 4. **控制文件夹按标题分流。** 标题以 `/` 或 `／` 开头进入
    `app/control_commands.py` 指令模式；其余非 `【电脑】` 笔记作为独立普通题，没有上下文承接。
    两条分支都在首轮跳过存量，之后按笔记 ID 去重，最多 3 次尝试，审计写入
-   `_out/codex-watch/answers/`。`/项目` 使用 `workspace-write`，可写仓库及本机按主账号配置的附加工作目录。打开已安装应用、建立六科资料目录及归档单条笔记由监听器按标题直接执行，归档须核对 ID 和标题并读回目标。项目模型不得自行操作云端、
+   `_out/codex-watch/answers/`。`/项目` 使用 `workspace-write`，可写仓库及本机按主账号配置的附加工作目录。打开已安装应用、资料目录、归档和重做由监听器按标题处理。项目模型不得自行操作云端、
    登录启动项或停止监听器；截屏、点击、按键由 `app/desktop_control.py` 直接操作本机桌面。
    指令回执成功生成后立即记入已见状态，上传失败只补发，不重复执行点击等副作用。
    项目会话按云笔记账号和控制目录续接。项目执行器提供学科验收题与预期，由监听器在对应学科投递单条 `【测试】项目验收-…`，读取关联回执并复核。项目回执末页附修改后的桌面截图。
@@ -73,7 +75,7 @@ python -B scripts/install_autostart.py --status
    同一自然日用 `codex exec resume` 指定同一 ID。按电脑本地日期，跨日首题新开会话；跨日或会话失效时只用该科最近八条审计摘要衔接，
    绝不能串到其他科目。首次巡检跳过已有题目；之后同一笔记的云端 `updateTime` 变化视为新一轮题目，沿用本科会话且仅处理该版本一次。
 
-6. **回执只使用 Codex 自拟标题。** 六科学科回执命名为 `【电脑】自拟标题`，控制文件夹的普通和项目回执命名为 `【电脑】Codex回复-自拟标题`。
+6. **回执只使用 Codex 自拟标题。** 六科学科回执使用 `【习题】自拟标题` 等分类前缀，错题显示错因或待重做题数，重做提醒使用 `【重做】`。控制文件夹的普通和项目回执命名为 `【电脑】Codex回复-自拟标题`。
    讲义保留 `Codex` 标识于左侧页眉区域，学科答案每页左下角显示生成时记录的模型名。上传失败时保留同一投递 ID 补发，不要重新问模型。
 
 7. **网络证书兜底不能拆。** `app/zy_client.py` 只对主机匹配且底层明确是证书错误的
@@ -108,6 +110,7 @@ python -B scripts/install_autostart.py --status
 - 不要按进程名批量结束进程。
 - 不要对用户的云端笔记做批量删除、改名或覆盖。只动用户明确指定的单条笔记，
   操作前先核对 fileId 与标题。
+- 归档仅按 `/归档 确认 批次号` 执行已读回的冻结清单，24 小时过期。首批最多 5 本，逐本核验并读回。完成撤销验收后用户需显式开放批量。具体规则见 `docs/学科笔记归档设计.md`。
 - 不要在 `_out/` 之外生成临时图片；`zy_upload.recycle_paths()` 只回收 `_out/` 内文件。
 - 不要在个人目录（桌面、下载、文档）做递归删除或整理。
 - 不要恢复旧版控制入口或旧指令语义。

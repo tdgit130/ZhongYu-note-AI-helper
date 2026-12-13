@@ -108,7 +108,7 @@ class SubjectTests(unittest.TestCase):
             self.assertNotIn('私有的前题解法', prompt)
             self.assertEqual(call.kwargs['env']['PYTHONPATH'], '')
         self.assertEqual([call.kwargs['parent'] for call in self.send.call_args_list], ['language'] * 2)
-        self.assertEqual(self.send.call_args.kwargs['name'], '【电脑】追问')
+        self.assertEqual(self.send.call_args.kwargs['name'], '【习题】追问')
 
     def test_next_day_starts_once_with_only_last_eight_subject_summaries(self):
         self.poll()
@@ -134,6 +134,54 @@ class SubjectTests(unittest.TestCase):
             self.poll()
             self.assertEqual(self.run.call_args.args[0][-2], thread)
             self.assertNotIn('昨日题目', self.run.call_args.kwargs['input'].decode())
+
+    def test_review_upload_links_original_and_ignores_generated_receipts(self):
+        self.poll('math')
+        self.add('math', 'question', '函数练习')
+        self.answer_text = ('标题：用导数判断函数单调性\n\n解答正文\n'
+                            '归档信息：{"类型":"习题","考点":["导数"],"错因":"符号",'
+                            '"错误证据":"第1页：求导时负号遗漏，正确结果是负二。"}')
+        self.send.side_effect = [{'fileId': 'reply'}, {'fileId': 'pass1'}, {'fileId': 'pass2'}]
+        self.poll('math')
+        self.assertEqual(self.send.call_args.kwargs['name'], '【错题·符号】用导数判断函数单调性')
+        self.assertEqual(self.send.call_args.args[0], '解答正文')
+        self.add('math', 'reply', '【错题·符号】用导数判断函数单调性')
+        self.answer_text = '标题：复核导数计算中的符号\n\n正确。\n归档信息：{"重做":"通过"}'
+        for number in (1, 2):
+            self.add('math', 'work' + str(number), '/重做 question')
+            self.poll('math')
+        self.assertEqual(self.send.call_args.kwargs['name'], '【习题】复核导数计算中的符号')
+        self.assertEqual(self.run.call_count, 3)
+        self.assertIn('前 2 页是原题', self.run.call_args.kwargs['input'].decode())
+        self.assertEqual(self.db.execute('SELECT count(*) FROM archive_notes WHERE gid=?', ('question',)).fetchone()[0], 6)
+        self.assertEqual(self.db.execute('SELECT passes,cause FROM archive_groups').fetchone(), (2, ''))
+
+    def test_review_by_short_code_only_grades_requested_question(self):
+        self.poll('math')
+        self.add('math', 'exam', '数学试卷')
+        evidence = '第1页：移项时没有变号，正确结果是负三。'
+        items = [{'题号': number, '错因': '符号', '错误证据': evidence, '页码': [1], '考点': ['移项']}
+                 for number in ('1', '2')]
+        items.append({'题号': '3', '页码': [2]})
+        self.answer_text = '标题：解方程时如何移项变号\n\n解答正文\n归档信息：' + json.dumps({'类型': '试卷', '题目': items})
+        self.send.side_effect = [{'fileId': 'reply'}, {'fileId': 'other'}, {'fileId': 'pass1'}, {'fileId': 'pass2'}]
+        self.poll('math')
+        store = watch.archive.Store(self.db, ('example', 'A', RP.PROFILE))
+        code = store.note_code('exam')
+        self.assertIn(code, self.send.call_args.args[0])
+        self.assertEqual(self.send.call_args.kwargs['name'], '【错题·2道】解方程时如何移项变号')
+        self.assertFalse(store.questions('exam')['3']['cause'])
+        with self.assertRaises(ValueError):
+            store.question(store.find('exam'), '4', create=True)
+        for turn, number in enumerate(('1', '2', '2')):
+            self.answer_text = '标题：核对移项变号的步骤\n\n核对结果\n归档信息：' + json.dumps({'重做': '通过', '题目': [{'题号': number}]})
+            self.add('math', 'work' + str(turn), '/重做 ' + code + ' 2')
+            self.poll('math')
+            self.assertIn('只核验题号 2', self.run.call_args.kwargs['input'].decode())
+            self.assertEqual(store.questions('exam')['2']['passes'], turn)
+        self.assertEqual(store.questions('exam')['1']['passes'], 0)
+        self.assertEqual(store.find('exam')['kind'], '试卷')
+        self.assertEqual(store.find('exam')['cause'], '符号')
 
     def proxy_failure(self, args, **kwargs):
         event = {'type': 'turn.failed', 'error': {'message': '120-second Proxy Read Timeout window'}}
@@ -308,6 +356,60 @@ class SubjectTests(unittest.TestCase):
         self.poll()
         self.assertEqual(self.run.call_args.args[0][-2], previous)
 
+    def test_essay_uses_subject_rubric_and_resumes_for_followup(self):
+        for subject, title, criteria in (
+            ('语文', '/作文', ('60 分', '内容、表达、发展等级', '800 字')),
+            ('英语', '\ufeff／\u200b作文：读后续写', ('应用文默认满分 15 分', '读后续写默认满分 25 分',
+                                                 '作文题目附注：读后续写', '改句和范文用英文')),
+        ):
+            with self.subTest(subject=subject):
+                def poll():
+                    watch.poll_subject(self.client, self.db, subject, subject, ['codex'])
+
+                poll()
+                self.add(subject, 'essay-' + subject, title)
+                score = '48/60' if subject == '语文' else '20/25'
+                body = f'## 分数\n{score}\n\n## 逐段点评\n首段切题。\n\n## 病句修正\n无明显病句。\n\n## 升格范文\n示例。'
+                self.answer_text = f'标题：{subject}作文开篇与衔接批改\n\n{body}'
+                poll()
+                prompt = self.run.call_args.kwargs['input'].decode()
+                for text in ('高考作文评分细则', '逐段点评', '病句修正', '升格范文', '暂不评分', *criteria):
+                    self.assertIn(text, prompt)
+                self.assertNotIn(watch.control.QUESTION_PROMPT, prompt)
+                self.assertEqual(self.run.call_args.args[0][-6:], ['-i', 'first.png', '-i', 'second.png', '--', '-'])
+                self.assertEqual(self.send.call_args.args[0], body)
+                self.assertEqual(self.send.call_args.kwargs['name'], f'【作文】{subject}作文开篇与衔接批改')
+                self.assertEqual(self.send.call_args.kwargs['parent'], subject)
+                session, = self.db.execute('SELECT session FROM subject_sessions WHERE folder=?', (subject,)).fetchone()
+                self.add(subject, 'after-' + subject, '作文开头怎么改')
+                poll()
+                self.assertEqual(self.run.call_args.args[0][-2], session)
+                self.assertIn(watch.control.QUESTION_PROMPT, self.run.call_args.kwargs['input'].decode())
+
+    def test_essay_only_in_language_folders_and_only_as_command(self):
+        for subject in subject_folders.SUBJECTS:
+            title = '分析/作文 示例' if subject in ('语文', '英语') else '/作文 示例'
+            watch.run_turn(['codex'], self.out, [], title, subject, None, '')
+            prompt = self.run.call_args.kwargs['input'].decode()
+            self.assertIn(watch.control.QUESTION_PROMPT, prompt)
+            self.assertNotIn(watch.ESSAY_PROMPT, prompt)
+
+    def test_essay_retries_missing_title_and_empty_section(self):
+        self.poll()
+        self.add('language', 'essay', '/作文 材料作文')
+        body = '## 分数\n48/60\n## 逐段点评\n开头切题\n## 病句修正\n无明显病句\n## 升格范文\n'
+        self.answer_text = body + '示例。'
+        self.poll()
+        self.answer_text = '标题：材料作文立意与表达批改\n\n' + body
+        self.poll()
+        self.send.assert_not_called()
+        self.answer_text += '示例。'
+        self.poll()
+        self.poll()
+        self.assertEqual(self.run.call_count, 3)
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.args[0], body + '示例。')
+
     def test_digitize_in_subject_session_then_resume_questions(self):
         self.poll('math')
         self.add('math', 'before', '上一题')
@@ -322,7 +424,7 @@ class SubjectTests(unittest.TestCase):
         for text in (watch.control.DIGITIZE_PROMPT, watch.control.RENDER_GUIDE, '当前科目：数学', '笔记主题附注：函数图像'):
             self.assertIn(text, prompt)
         self.assertNotIn(watch.control.QUESTION_PROMPT, prompt)
-        self.assertEqual(self.send.call_args.kwargs['name'], '【电脑】函数图像课堂笔记整理')
+        self.assertEqual(self.send.call_args.kwargs['name'], '【知识笔记】函数图像课堂笔记整理')
         self.add('math', 'after', '解释笔记里的开端点')
         self.poll('math')
         self.assertEqual(self.run.call_args.args[0][-2], session)
@@ -410,7 +512,7 @@ class SubjectTests(unittest.TestCase):
         self.assertEqual(*self.send.call_args_list)
         self.assertIs(self.send.call_args.kwargs['client'], self.client)
         key = ('example', 'A', RP.PROFILE, 'language')
-        self.send.assert_called_with(body, title=title, name='【电脑】' + title,
+        self.send.assert_called_with(body, title=title, name='【习题】' + title,
             parent='language', client=self.client, model_label='Codex', answer_model=watch.control.QA_MODEL,
             delivery_id='subject-' + watch.digest((*key, 'first')))
         self.assertEqual(self.db.execute('SELECT title,summary FROM subject_history').fetchone(), ('第一题', body))
@@ -477,7 +579,7 @@ class SubjectTests(unittest.TestCase):
             self.poll()
             self.assertEqual(self.send.call_args.args, ('## 解答\n白露点明时节。',))
             self.assertEqual(self.send.call_args.kwargs['title'], original)
-            self.assertEqual(self.send.call_args.kwargs['name'], '【电脑】' + original)
+            self.assertEqual(self.send.call_args.kwargs['name'], '【习题】' + original)
 
     def test_sync_wait_order_and_three_failed_turns(self):
         self.poll()

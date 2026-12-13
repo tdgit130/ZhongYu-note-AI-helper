@@ -3033,7 +3033,9 @@ def _upload_block(info, png, jpg, name, parent, client, keep, split, appendix, s
     # ⚠️ 发到非根目录（通常是「控制」文件夹）的笔记，必须带【电脑】前缀，
     #    否则巡检会把我们自己发的说明书/测试页当成新题再回答一遍。
     #    分页时每页都带图，一次能被当成十几条识图请求（2026-11-26 踩到）。
-    if parent and str(parent) != ROOT_FOLDER and not nm.startswith("【电脑】") and not subject_test:
+    typed_reply = (delivery_id or '').startswith(('subject-', 'review-')) and re.match(
+        r'^【(?:习题|试卷|作文|知识笔记|复习资料|错题·[^】]+|重做)】', nm)
+    if parent and str(parent) != ROOT_FOLDER and not nm.startswith("【电脑】") and not subject_test and not typed_reply:
         nm = "【电脑】" + nm
 
     merged = info.get("merged")
@@ -3049,8 +3051,9 @@ def _upload_block(info, png, jpg, name, parent, client, keep, split, appendix, s
     pages = info.get("pages") or [{"index": 1, "png": png, "jpg": jpg}]
     if appendix:
         try:
+            additions = appendix if isinstance(appendix, list) else [appendix]
             return zy_upload.upload_note_pages(
-                cli, [(pg['png'], pg['jpg']) for pg in pages] + [(appendix, None)], nm,
+                cli, [(pg['png'], pg['jpg']) for pg in pages] + [(str(page), None) for page in additions], nm,
                 parent_id=parent, progress=lambda *args: None, keep_source=True, delivery_id=delivery_id)
         finally:
             _recycle_pages(pages, keep)

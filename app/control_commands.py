@@ -128,12 +128,16 @@ def parse_command(title):
     topic = control.digitize_topic(title)
     if topic is not None:
         return ParsedCommand('digitize', topic, raw)
+    if control.ESSAY_TITLE.match(raw):
+        return ParsedCommand('subject_only', '', raw)
     if not is_command(raw):
         return None
     rest = raw[1:].lstrip().strip(INVISIBLE).lstrip()
     if not rest:
         return ParsedCommand('help', '', raw)
     folded = rest.casefold()
+    if rest.startswith(('归档', '错题', '取消错题', '重做')):
+        return ParsedCommand('study', rest, raw)
     restart = re.fullmatch(r'(?:项目\s+)?(?:重启|重载)(?:(学科|控制)(?:监听器|监视器)|(?:监听器|监视器)(?:\s+(.+))?)', rest)
     if restart:
         return ParsedCommand('reload', restart[1] or restart[2] or '全部', raw)
@@ -157,13 +161,19 @@ def help_text():
 | 指令 | 作用 |
 | --- | --- |
 | `/帮助` | 查看本说明 |
+| `/归档 盘点`、`/归档 预览 全部` | 分类并登记，或预览指定学科及全部学科 |
+| `/归档 索引状态`、`/归档 删除记录` | 查看各科活跃、待核实和历史数量，或查看缺失笔记与原题组 |
+| `/归档 预览 数学 独占` | 仅在其他设备已同步并暂停编辑时使用。本批确认后自动移动，云端无法拦截并发修改 |
+| `/归档 确认 批次号`、`/归档 撤销 批次号` | 用报告中的数字短号确认清单，或生成反向预览。原长号仍有效 |
+| `/归档 解除保护 文件ID`、`/归档 开放批量` | 解除单本保护，或验收首批撤销后开放批量 |
+| `/错题 1286 2`、`/错题 1286 2 符号`、`/取消错题 1286 2` | 短号和题号见学科回执。可附演算，证据不足记错因待定 |
+| `/重做 列表`、`/重做 通过 1286 2`、`/重做 未通过 1286 2` | 逐题登记；单题可省题号，仍支持原题或回执文件 ID |
 | `/搜索 [重点]` | 逐页识别网址、语句或信息线索，联网检索并回传结果和来源 |
 | `/笔记电子化 [主题]` | 逐页整理本条笔记，补全、讲解并按需配图；六科学科目录也支持 |
 | `/项目 <要求>` | 让 Codex 在仓库和本机配置的附加工作目录内修改 |
 | `/重启监听器 学科` | 本轮巡检结束后重启，目标也可写「控制」或「全部」 |
 | `/项目 打开程序 记事本` | 启动记事本、计算器或 Program Files 内指定完整路径的应用 |
 | `/项目 建立六科资料目录` | 在本账号云笔记根目录补齐并核对资料目录 |
-| `/项目 归档笔记 数学 文件ID 完整标题` | 按 ID 和原题名将一本笔记移入对应的资料目录 |
 | `/窗口` | 列出可见窗口、ID 与尺寸 |
 | `/截屏` | 截取全部屏幕并回传图片 |
 | `/截屏 <窗口ID或标题>` | 截取指定窗口 |
@@ -442,6 +452,8 @@ def _windows_reply():
 def execute(parsed, *, codex_command, directory, images=(), session=None, history='', client=None):
     if parsed.name == 'help':
         return Reply('控制指令帮助', help_text())
+    if parsed.name == 'subject_only':
+        return Reply('请在学科目录提交作文', '请在「学科 → 语文」或「学科 → 英语」新建 `/作文` 笔记，附上题目和原文。')
     if parsed.name == 'project':
         return _project_reply(codex_command, parsed, list(images), directory, session, history)
     if parsed.name == 'launch':
@@ -459,17 +471,13 @@ def execute(parsed, *, codex_command, directory, images=(), session=None, histor
         process = subprocess.Popen([str(program)], cwd=program.parent, close_fds=True)
         return Reply('本机程序启动回执', f'Windows 已启动 `{program.name}`，启动进程 PID 为 {process.pid}。')
     if parsed.name in ('materials', 'archive'):
-        from subject_folders import SUBJECTS, verified_materials, archive_note
+        from subject_folders import verified_materials
         if parsed.name == 'materials':
             if parsed.argument:
                 raise CommandError('建立六科资料目录无需参数。')
             folders = verified_materials(client)
             return Reply('六科资料目录已核对', '\n'.join(f'- 资料 → {s}（`{fid}`）' for s, fid in folders.items()))
-        parts = parsed.argument.split(maxsplit=2)
-        if len(parts) != 3 or parts[0] not in SUBJECTS:
-            raise CommandError('归档格式：/项目 归档笔记 科目 文件ID 完整标题')
-        folder = archive_note(client, *parts)
-        return Reply('单条笔记归档已核对', f'已在资料 → {parts[0]}（`{folder}`）核对《{parts[2]}》，文件 ID `{parts[1]}`。')
+        raise CommandError('请使用 /归档 预览 学科名，核对报告后再确认。')
     if parsed.name == 'screen':
         return _screenshot_reply(parsed, directory)
     if parsed.name == 'click':

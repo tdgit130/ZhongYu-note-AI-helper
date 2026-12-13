@@ -110,6 +110,17 @@ class CodexWatchTests(unittest.TestCase):
         self.assertIn('Codex 项目控制', self.send.call_args_list[0].args[0])
         self.assertIn('Codex 项目控制', self.send.call_args_list[1].args[0])
 
+    def test_misdirected_essay_does_not_start_project(self):
+        self.poll()
+        self.add('essay', '／作文：读后续写')
+        self.poll()
+        self.poll()
+        self.pages.assert_not_called()
+        self.run.assert_not_called()
+        self.send.assert_called_once()
+        self.assertIn('学科 → 语文', self.send.call_args.args[0])
+        self.assertIn('学科 → 英语', self.send.call_args.args[0])
+
     def test_digitize_reads_all_pages_and_redelivers_read_only_receipt(self):
         self.poll()
         self.add('notes', '/笔记电子化')

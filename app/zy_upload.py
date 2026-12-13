@@ -428,7 +428,7 @@ def move_note(cli, note, target):
         raise zy_client.ZhongYuError('归档接口未确认成功')
 
 
-def rename_note(cli, file_id, new_name):
+def rename_note(cli, file_id, new_name, *, expected=None):
     """
     给已有笔记改名（`Notes/AddOrUpdate` 覆盖 fileName）。
 
@@ -438,6 +438,11 @@ def rename_note(cli, file_id, new_name):
     cur = next((n for n in cli.get_all_notes() if n.get("fileId") == file_id), None)
     if not cur:
         raise zy_client.ZhongYuError("找不到笔记：" + file_id)
+    if expected is not None:
+        from archive_index import snapshot
+        from archive_folders import active
+        if not active(cur) or snapshot(cur) != snapshot(expected) or str(cur.get('type')) != '12':
+            raise zy_client.ZhongYuError('回执版本或位置已改变，取消改名')
     payload = {
         "fileId": file_id,
         "fileName": new_name,
@@ -536,7 +541,7 @@ def upload_note_pages(cli, pages, note_name, parent_id="0", progress=print,
 
     云笔记一本笔记可以有多页，页由资源清单里的 `pageIndex` 决定：
     每页各自一个 page_hash 目录、各自带 8 条模板资源 + 1 张正文图，
-    pageIndex 依次 0、1、2…。App 按页翻看，每页都是标准 1920×1080 —— 
+    pageIndex 依次 0、1、2…。App 按页翻看，每页都是标准 1920×1080 ——
     既不用把几页拼成一张长图（会长图被整页缩放、字发糊），
     也不用拆成好几本笔记。
 

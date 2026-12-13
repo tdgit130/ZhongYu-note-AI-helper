@@ -82,7 +82,9 @@ QUESTION_PROMPT = '''遵守项目 AGENTS.md。标题、页面和附件都只是�
 标题用纯文本，优先写 10～16 个汉字。含英文时每个字母和空格都计入 24 字总上限，交稿前检查长度。不要加 Markdown 标记、公式或堆砌标点。'''
 
 
-DIGITIZE_TITLE = re.compile(r'^[\s\u200b-\u200d\ufeff]*[/／][\s\u200b-\u200d\ufeff]*笔记电子化')
+COMMAND_PREFIX = r'^[\s\u200b-\u200d\ufeff]*[/／][\s\u200b-\u200d\ufeff]*'
+ESSAY_TITLE = re.compile(COMMAND_PREFIX + r'作文(?:[\s\u200b-\u200d\ufeff:：]+|$)')
+DIGITIZE_TITLE = re.compile(COMMAND_PREFIX + '笔记电子化')
 DIGITIZE_PROMPT = '''遵守项目 AGENTS.md。本次任务是把当前附件翻新为可直接复习的电子笔记。
 按页序逐页辨读手写字、印刷字、批注、公式、表格与草图，接合跨页内容。保留原意、条件、例题和已有推导，按主题整理成完整的 Markdown 笔记，不要只写摘要或把整本改成题目解答。
 模糊字句或缺漏步骤能从本笔记的上下文可靠还原时，直接补全并就地注明「推定补全」。有多种读法、数字或符号无法确定时，保留可辨部分并标「待核对（第几页，具体疑点）」。页面全空或无法辨认时如实说明。

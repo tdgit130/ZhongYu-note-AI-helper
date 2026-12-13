@@ -79,6 +79,7 @@ def _migrate_legacy(db):
 
 
 def init_database(db):
+    db.execute('CREATE TABLE IF NOT EXISTS archive_reports(delivery TEXT PRIMARY KEY,batch TEXT)')
     listener_reload.init(db)
     _migrate_legacy(db)
     _create_tables(db)
@@ -284,13 +285,20 @@ def send_pending(client, db, key):
                     if OUTPUT.resolve() not in path.parents or not path.is_file():
                         raise OSError('项目截图附页不可用')
                     extras['appendix'] = str(path)
-                send_block(body, title=title, name='【电脑】Codex回复-' + title,
-                           parent=key[-1], client=client,
-                           delivery_id=delivery_id, model_label='Codex', **extras)
+                result = send_block(body, title=title, name='【电脑】Codex回复-' + title,
+                                    parent=key[-1], client=client,
+                                    delivery_id=delivery_id, model_label='Codex', **extras)
+                report = db.execute('SELECT batch FROM archive_reports WHERE delivery=?', (delivery_id,)).fetchone()
+                if report:
+                    import archive_batches
+                    import archive_index
+                    with archive_index.opened(client) as store:
+                        archive_batches.ready(client, store, report[0], result['fileId'])
         except Exception as exc:
             print(f'回执待补发 {note_id}: {zy_client.describe_error(exc)}', flush=True)
             return False
         with db:
+            db.execute('DELETE FROM archive_reports WHERE delivery=?', (delivery_id,))
             db.execute(f'DELETE FROM replies WHERE {NOTE}', identity)
     return True
 
@@ -359,6 +367,7 @@ def answer_command(client, db, key, note, command):
     title = str(note.get('fileName') or '')
     parsed = control_commands.parse_command(title)
     project_done = False
+    batch = ''
     with tempfile.TemporaryDirectory(dir=OUTPUT) as temp:
         directory = Path(temp)
         images = []
@@ -379,9 +388,20 @@ def answer_command(client, db, key, note, command):
                                       f'指令页面读取失败 ({type(exc).__name__})')
         try:
             session, history = project_context(db, key) if parsed.name == 'project' else (None, '')
-            reply = control_commands.execute(
-                parsed, codex_command=command, directory=directory, images=images,
-                session=session, history=history, client=client)
+            if parsed.name == 'study':
+                import archive_commands
+                import archive_index
+                try:
+                    with archive_index.opened(client) as store:
+                        heading, body, batch = archive_commands.dispatch(
+                            client, store, key[-1], note, parsed.argument, command, OUTPUT)
+                    reply = control_commands.Reply(heading, body)
+                except ValueError as exc:
+                    reply = control_commands.Reply('学科笔记操作未执行', str(exc))
+            else:
+                reply = control_commands.execute(
+                    parsed, codex_command=command, directory=directory, images=images,
+                    session=session, history=history, client=client)
             project_done = parsed.name == 'project'
         except control_commands.CommandError as exc:
             reply = control_commands.error_reply(exc)
@@ -397,6 +417,8 @@ def answer_command(client, db, key, note, command):
     if reply.body.strip():
         audit_path(key, note_id, '.md').write_text(reply.body, encoding='utf-8')
     with db:
+        if batch:
+            db.execute('INSERT INTO archive_reports VALUES(?,?)', ('control-' + digest(identity), batch))
         if project_done:
             db.execute('INSERT INTO project_history VALUES (?,?,?,?,?,?,?,?)',
                        (*identity, title[:600], reply.thread, reply.body[:1200]))

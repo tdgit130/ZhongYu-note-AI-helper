@@ -552,12 +552,17 @@ class ZhongYuClient:
         if raw is None:
             raise ZhongYuError("GetAll 未返回 data：" + text[:200])
         inner = json.loads(self.dec(raw))
-        return inner.get("noteList", []) or []
+        if not isinstance(inner.get('noteList'), list):
+            raise ZhongYuError('云端笔记列表不完整')
+        return inner['noteList']
 
     def folder_notes(self, parent_id):
         query = self.enc(f'parentid={parent_id}&isNoteNode=true')
         text = self._authed_get(self.api_base + '/CloudNotes/api/Notes/GetByParentId?' + query)
-        notes = json.loads(self.dec(json.loads(text)['data']))['noteList']
+        data = json.loads(text).get('data')
+        if not data:
+            raise ZhongYuError('目标文件夹读取失败，稍后重试')
+        notes = json.loads(self.dec(data)).get('noteList')
         if not isinstance(notes, list):
             raise ZhongYuError('读取目标文件夹失败')
         return notes
