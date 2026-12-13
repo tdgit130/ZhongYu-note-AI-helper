@@ -1,0 +1,7 @@
+# Codex 学科问答 —— 运行依赖
+# Python 3.13
+
+pycryptodome>=3.19.0
+pillow>=11.2.1
+websocket-client>=1.8,<2
+rdkit>=2024.9

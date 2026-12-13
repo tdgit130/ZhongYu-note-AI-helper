@@ -1,0 +1,191 @@
+/* 「砚白」讲义设计语言
+   - 宋体（思源宋体）读正文，黑体（思源黑体）管结构：标题、强调、表格、标签。
+   - 一套固定配色：墨蓝 = 结构与导航，朱砂 = 只留给答案、结论与易错。
+   - 正文行宽约 46 字，左侧页边栏承载页码、本讲大纲与 Codex 标识。 */
+:root {
+  --paper: #fbf9f4; --rail: #f1eee6; --ink: #23262b; --ink-2: #50555d; --muted: #8b9097;
+  --rule: #e2ddd1; --hair: #ebe7dd; --accent: #1f5b78; --accent-line: #c3d5dd;
+  --mark: #b2432b; --mark-soft: #f7ece6; --code-bg: #f1eee6;
+  --serif: 'Noto Serif SC Variable', 'Noto Serif CJK SC', serif;
+  --sans: 'Noto Sans SC Variable', 'Noto Sans CJK SC', sans-serif;
+  --latin: 'Source Serif 4 Variable', 'Noto Serif SC Variable', serif;
+  --rail-width: 168px;
+  --inset-left: 46px; --inset-right: 58px;
+  font-family: var(--serif); color: var(--ink); background: var(--paper);
+  font-synthesis: none; font-kerning: normal;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+
+.sheet {
+  position: relative; width: 1100px; height: 618.75px; overflow: hidden; background: var(--paper);
+  padding: 34px var(--inset-right) 30px calc(var(--rail-width) + var(--inset-left)); display: flex; flex-direction: column;
+}
+.rail {
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--rail-width); background: var(--rail);
+  padding: 30px 18px 22px 24px; display: flex; flex-direction: column; font-family: var(--sans);
+}
+.folio { display: flex; align-items: baseline; gap: 6px; color: var(--accent);
+  font-variant-numeric: tabular-nums; line-height: 1; }
+.rail > .brand { flex: none; margin-bottom: 14px; font-size: 12px; font-weight: 700;
+  letter-spacing: .06em; color: var(--accent); }
+.folio .number { font-size: 34px; font-weight: 300; letter-spacing: -.01em; }
+.folio .total { font-size: 12px; font-weight: 450; color: var(--muted); }
+.rail-title { margin-top: 16px; font-size: 12.5px; line-height: 1.5; font-weight: 600; color: var(--ink-2);
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rail-date { margin-top: 12px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.outline { list-style: none; margin: 22px 0 0; padding: 0; flex: 1; min-height: 0; overflow: hidden; }
+.outline li { position: relative; margin: 5px 0 0; padding: 0 0 0 11px; font-size: 12.5px; line-height: 1.42; color: var(--muted);
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.outline li + li { margin-top: 9px; }
+.outline li.here { color: var(--ink); font-weight: 600; }
+.outline li.here::before { content: ''; position: absolute; left: 0; top: 3px; bottom: 3px; width: 2.5px;
+  border-radius: 2px; background: var(--accent); }
+.foot { flex: none; display: flex; flex-direction: column; gap: 2px; padding-top: 10px;
+  border-top: 1px solid var(--rule); font-size: 10.5px; color: var(--muted); }
+.answer-model { font: 10px/1.3 var(--sans); color: var(--ink-2); overflow-wrap: anywhere; }
+
+.mast { flex: none; margin: 0 0 18px; }
+.mast::before { content: ''; display: block; width: 30px; height: 3px; border-radius: 2px;
+  background: var(--accent); margin-bottom: 11px; }
+.note-title { margin: 0; font-family: var(--sans); overflow-wrap: anywhere; }
+.mast .note-title { font-size: 27px; line-height: 1.3; font-weight: 700; letter-spacing: .01em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.copy { position: relative; flex: 1; min-height: 0; display: flow-root; font-size: 18px; font-weight: 470;
+  line-height: 1.7; text-align: start; line-break: strict; overflow-wrap: normal; word-break: normal;
+  hyphens: none; text-autospace: normal; }
+.copy.narrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+.copy.narrow::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px solid var(--hair); }
+.column { min-width: 0; min-height: 0; display: flow-root; }
+.copy > :first-child, .column > :first-child { margin-top: 0; }
+p, ul, ol, blockquote, pre, table, figure, .display-math, .gallery, hr { margin: 0 0 11px; }
+p, li { orphans: 2; widows: 2; }
+
+.copy strong, .copy b { font-family: var(--sans); font-weight: 620; color: var(--ink); }
+.copy strong.lead { color: var(--accent); }
+
+/* 英文：拉丁衬线字体。行内引用用真斜体；例句独占一行，中文释义另起一行用黑体浅色。 */
+.copy em { font-style: normal; }
+.copy .en { font-family: var(--latin); }
+.copy em.en { font-style: italic; }
+.copy strong .en, .copy strong.en { font-weight: 640; }
+.copy table .en { font-size: 1.06em; }
+.copy em.en.sentence { display: block; margin-top: 2px; font-style: normal; font-weight: 500;
+  font-size: 1.06em; line-height: 1.58; color: var(--ink); }
+.copy .gloss { display: block; margin-top: 3px; font-family: var(--sans); font-size: 15.5px; font-weight: 420;
+  line-height: 1.6; color: var(--ink-2); }
+.copy .gloss em.en { font-family: var(--latin); font-size: 1.06em; color: var(--ink); }
+.copy li:has(.sentence) + li { margin-top: 13px; }
+.copy p.passage { padding: 2px 0 2px 15px; border-left: 2px solid var(--accent); margin-bottom: 6px; }
+.copy p.passage em.en { font-style: normal; font-size: 1.06em; line-height: 1.62; }
+.copy p.translation { padding: 0 0 2px 17px; border-left: 0; font-family: var(--sans); font-size: 15.5px;
+  font-weight: 420; line-height: 1.65; color: var(--ink-2); }
+.copy :is(h1, h2, h3, h4, h5, h6) { font-family: var(--sans); break-after: avoid; text-align: left;
+  line-height: 1.38; color: var(--ink); }
+.copy :is(h1, h2) { margin: 24px 0 10px; padding-top: 14px; border-top: 1px solid var(--rule); font-weight: 700; }
+.copy h1 { font-size: 24px; }
+.copy h2 { font-size: 22px; }
+.copy :is(h1, h2):first-child { padding-top: 0; border-top: 0; }
+.copy :is(h1, h2) .num { color: var(--accent); }
+.copy :is(h1, h2, h3) .sub { font-weight: 450; color: var(--ink-2); }
+.copy :is(h1, h2, h3) .sub::before { content: '·'; margin: 0 .45em; color: var(--muted); }
+.copy h3 { font-size: 18.5px; font-weight: 650; color: var(--accent); margin: 18px 0 6px; }
+.copy :is(h4, h5, h6) { font-size: 17px; font-weight: 650; margin: 14px 0 4px; }
+
+ul, ol { padding-left: 1.5em; }
+ul { list-style: square; }
+li + li { margin-top: 5px; }
+li p, li ul, li ol { margin-bottom: 3px; }
+li::marker { color: var(--accent); }
+ol > li::marker { font-family: var(--sans); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.copy p.example { padding-left: 14px; border-left: 2px solid var(--accent-line); }
+.copy :is(p, ul, ol, .display-math).answer { padding: 8px 14px; background: var(--mark-soft);
+  border-left: 3px solid var(--mark); border-radius: 0 4px 4px 0; }
+.copy .answer strong.lead, .copy .caution strong.lead { color: var(--mark); }
+
+blockquote { padding: 1px 0 1px 15px; border-left: 3px solid var(--accent-line); color: var(--ink-2); }
+blockquote > :last-child { margin-bottom: 0; }
+hr { border: 0; height: 1px; background: var(--rule); margin: 16px 0; }
+a { color: var(--accent); text-decoration: underline; }
+code { font-family: 'DejaVu Sans Mono', var(--sans), monospace; font-size: .88em; }
+p code, li code { background: var(--code-bg); border-radius: 3px; padding: 0 4px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; text-align: left;
+  background: var(--code-bg); border-radius: 4px; padding: 8px 12px; }
+pre code { font-size: inherit; }
+
+table { border-collapse: collapse; border-spacing: 0; width: 100%; margin: 4px 0 14px; font-family: var(--sans);
+  font-size: 15.5px; font-weight: 420; line-height: 1.55; text-align: left; font-variant-numeric: tabular-nums;
+  table-layout: auto; }
+/* 正文默认不断词；表格里英文按词边界换行。禁止 word-break: keep-all：中文会失去换行点而溢出到下一行。 */
+th, td { overflow-wrap: normal; word-break: normal; hyphens: none; vertical-align: top; padding: 6px 12px 6px 0; }
+th:last-child, td:last-child { padding-right: 0; }
+thead th { font-size: 14px; font-weight: 650; color: var(--ink-2); border-bottom: 1.5px solid var(--ink-2); padding-bottom: 5px; }
+td { border-bottom: 1px solid var(--hair); }
+tbody td:first-child { font-weight: 600; color: var(--ink); }
+table tr { break-inside: avoid; }
+.table-term { white-space: nowrap; }
+
+figure { margin-left: 0; margin-right: 0; }
+figure.plot, figure.photo { display: flex; flex-direction: column; align-items: center; }
+.visual-pair { display: grid; grid-template-columns: 1fr .95fr; gap: 22px; align-items: center; margin: 2px 0 11px; }
+.visual-copy { min-width: 0; }
+.visual-pair figure { margin: 0; }
+.visual-pair .plot svg { max-height: 231px; }
+.plot svg { display: block; width: auto; height: auto; max-width: 100%; max-height: 286px; }
+.plot svg text { font-family: var(--sans) !important; font-weight: 450 !important; }
+figure img, .copy img { max-width: 100%; max-height: 294px; height: auto; object-fit: contain; }
+.gallery { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; }
+.gallery figure { flex: 0 1 135px; min-width: 0; margin-bottom: 0; text-align: center; }
+.gallery img { display: block; margin: auto; width: auto; max-height: 106px; }
+figcaption { font-family: var(--sans); font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-top: 4px; text-align: center; }
+
+.display-math { margin-left: 2em; text-align: left; }
+.katex { font-size: 1.04em; text-indent: 0; white-space: nowrap; }
+.glue { white-space: nowrap; }
+.display-math .katex-display { margin: 0; text-align: left; }
+.display-math .katex-display > .katex { text-align: left; }
+.katex .cjk_fallback { font-family: var(--serif); }
+.math-error { white-space: pre-wrap; background: var(--mark-soft); }
+.missing-image { font-family: var(--sans); font-size: .85em; color: var(--muted); }
+
+body.compact .copy { line-height: 1.62; }
+body.compact .copy :is(p, ul, ol, pre, blockquote, figure, .gallery, .display-math, table) { margin-bottom: 7px; }
+body.compact .copy :is(h1, h2) { margin-top: 16px; padding-top: 10px; margin-bottom: 7px; }
+body.compact .copy :is(h1, h2):first-child { margin-top: 0; padding-top: 0; }
+body.compact .copy :is(h3, h4, h5, h6) { margin-top: 10px; margin-bottom: 4px; }
+body.compact .copy pre { padding-top: 5px; padding-bottom: 5px; line-height: 1.38; }
+body.compact .copy .gallery img { max-height: 88px; }
+body.compact .copy .plot svg { max-height: 202px; }
+body.compact .copy .photo img { max-height: 240px; }
+body.compact .sheet { padding-top: 28px; padding-bottom: 24px; }
+body.compact .mast { margin-bottom: 14px; }
+
+body.reading { --rail-width: 115px; --inset-left: 24px; --inset-right: 28px; }
+.reading .sheet { padding-top: 20px; padding-bottom: 18px; }
+.reading .rail { padding: 20px 10px 16px 13px; }
+.reading .rail-title, .reading .outline li { font-size: 11px; }
+.reading .folio .number { font-size: 28px; }
+.reading .mast { margin-bottom: 10px; }
+.reading .mast::before { margin-bottom: 6px; }
+.reading .mast .note-title { font-size: 19px; }
+.reading .copy { font-size: 14px; line-height: 1.6; }
+.reading .copy :is(p, ul, ol, pre, blockquote, figure, .gallery, .display-math, table, .visual-pair, .fit-box) { margin-bottom: 6px; }
+.reading .copy :is(h1,h2) { font-size: 16px; margin: 12px 0 6px; padding-top: 7px; }
+.reading .copy :is(h3,h4,h5,h6) { font-size: 14.5px; margin: 9px 0 4px; }
+.reading .copy :is(h1,h2,h3,h4,h5,h6):first-child { padding-top: 0; margin-top: 0; }
+.reading .copy :is(table, th, .gloss, .translation) { font-size: 13px; }
+.reading .copy :is(th,td) { padding-block: 4px; }
+.reading .copy pre { font-size: 12px; }
+.reading .copy .visual-pair figure { margin: 0; }
+body.reading.compact .copy { line-height: 1.5; }
+body.reading.compact .copy :is(p, ul, ol, pre, blockquote, figure, .gallery, .display-math, table) { margin-bottom: 4px; }
+body.reading.compact .sheet { padding-top: 16px; padding-bottom: 14px; }
+body.reading.compact .mast { margin-bottom: 7px; }
+
+#source { position: absolute; left: -10000px; top: 0; width: calc(1100px - var(--rail-width) - var(--inset-left) - var(--inset-right)); }
+.measure { position: absolute !important; left: -10000px; top: 0; }
+.fit-box { display: block; position: relative; margin-bottom: 11px; }
+.fit-box > * { transform-origin: left top; position: absolute; width: var(--fit-width); margin: 0; }
